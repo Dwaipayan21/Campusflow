@@ -1,626 +1,312 @@
-# CampusFlow
+# CampusFlow — AI-Powered Campus Operations & Incident Management
 
-CampusFlow is a React/Vite campus complaint-management and incident-resolution frontend. It lets students report campus problems and lets campus administrators review complaints, shared incidents, AI triage recommendations, resolution progress, evidence, verification, and reopening.
+CampusFlow is an AI-assisted campus operations and incident-resolution platform built for colleges, universities, and residential campuses. It centralizes student issue reporting, analyzes incoming complaints with Adaption Labs AI (`deepseek-v4-flash`) inside a LangGraph workflow, links duplicate reports into shared incidents, and gives campus administrators full human-in-the-loop control over routing, progress updates, and resolution verification.
 
-This repository currently contains the frontend interaction layer and an in-memory mock adapter for local demonstrations. It does **not** currently contain a FastAPI backend, MongoDB models, LangGraph workflow, or TrueFoundry integration. API routes in this repository are an agreed frontend contract and are marked as proposed in `docs/api-assumptions.md`; they are not evidence that a backend is implemented.
+## Table of Contents
 
-## Project Overview
+- [A. Project Introduction](#a-project-introduction)
+- [B. Key Features](#b-key-features)
+- [C. Judge Quick Start — Demo Access](#c-judge-quick-start--demo-access)
+- [D. Recommended Judge Evaluation Workflow](#d-recommended-judge-evaluation-workflow)
+- [E. Adaption Labs AI Implementation](#e-adaption-labs-ai-implementation)
+- [F. Technology Stack](#f-technology-stack)
+- [G. System Architecture](#g-system-architecture)
+- [H. Local Installation and Setup](#h-local-installation-and-setup)
+- [I. Important Notes for Evaluators](#i-important-notes-for-evaluators)
+- [J. Project Scope and Future Enhancements](#j-project-scope-and-future-enhancements)
 
-CampusFlow improves campus operations by distinguishing:
+---
 
-- **Complaint:** One individual report submitted by a student.
-- **Shared incident:** One campus-wide or location-wide problem that may group several related complaints.
+## A. Project Introduction
 
-The intended AI workflow summarizes complaint text, extracts category/location, identifies likely duplicates, recommends incident grouping, estimates priority, and recommends a responsible department. AI outputs are recommendations. An Admin approves or overrides the final category, priority, and department. The frontend contains no direct LLM or AI SDK integration; AI processing must remain in the backend.
+### The Problem on University Campuses
+Colleges and hostels face daily infrastructure issues—hostel Wi-Fi dropouts, classroom projector failures, electrical faults, water leaks, sanitation requests, and lab equipment breakdowns. In many institutions, these issues are still reported through scattered WhatsApp groups, phone calls, emails, or paper forms.
 
-### Primary Users
+### Why Traditional Complaint Systems Fall Short
+- **Duplicate ticket overload:** When 20 students in the same hostel floor report a Wi-Fi outage, traditional portals create 20 disconnected tickets.
+- **Slow manual triage:** Staff must manually read, categorize, prioritize, and route every report.
+- **No shared visibility:** Students cannot easily see whether an issue affecting their building is already being resolved.
 
-| Role | Purpose |
+### How CampusFlow Solves This
+CampusFlow centralizes reporting, intelligent triage, and incident resolution while separating **complaints** from **incidents**:
+
+- **Complaint:** An individual report submitted by a student or faculty member. Every original complaint record and its timeline are preserved permanently.
+- **Incident:** The underlying campus problem that may be associated with multiple related complaints.
+
+**Example:** Multiple Hostel B students reporting a Wi-Fi failure are connected to one shared incident (`INC-204`) so administrators manage one coordinated repair, while every student's individual complaint record (`CMP-1041`, `CMP-1042`, etc.) remains preserved and automatically receives progress updates.
+
+---
+
+## B. Key Features
+
+The following features are implemented in the current CampusFlow prototype:
+
+- **Student Registration & Login:** Account creation (restricted to `student` role) and JWT-based authentication.
+- **Admin Authentication & Role-Based Access:** Separate `student` and `admin` portals enforced by backend JWT + RBAC checks.
+- **Campus Complaint Submission:** Structured form with title, category, campus location, description, and optional file attachment (JPEG, PNG, WebP, or PDF up to 5 MB) stored locally by the backend.
+- **AI-Powered Complaint Analysis:** Automated summary, category extraction, location extraction, urgency/impact assessment, priority recommendation, department routing recommendation, and reasoning via Adaption Labs (`deepseek-v4-flash`).
+- **Deterministic Duplicate Detection:** Checks incoming complaints against open incidents by category, location, and text similarity.
+- **Shared Incident Creation & Linking:** Automatically creates a new incident or links duplicate complaints to an existing open incident while tracking unique affected students.
+- **Admin Review & Approval:** Administrators review AI recommendations and approve or override category, priority, and department with an audit trail (`ai_decisions`).
+- **Incident Status & Timeline Management:** Status progression (`pending_review` -> `in_progress` -> `resolved` -> `verified` / `reopened`), admin progress notes, resolution notes, and optional resolution evidence uploads.
+- **Student Complaint Tracking:** Students view their submitted complaints, AI triage output, linked shared incident status, and resolution verification/reopening controls.
+- **In-App Notifications:** Per-user notifications created on complaint submission and incident status updates, polled by the frontend every 30 seconds.
+- **AI Fallback & Manual-Review Handling:** If Adaption AI credentials are missing, the API fails, or output validation fails, complaints are still saved and routed with deterministic category-to-department fallback, clearly marked as requiring manual review.
+
+---
+
+## C. Judge Quick Start — Demo Access
+
+> **Local Access Note:** CampusFlow is currently configured to run locally (no public deployment URL is configured in this repository). Both the FastAPI backend (`http://localhost:8000`) and the React/Vite frontend (`http://localhost:5173`) must be running locally. See [H. Local Installation and Setup](#h-local-installation-and-setup) if you need to start them.
+
+For the fastest evaluation experience, use the **Try Demo** button located beside **Sign in** in the top navigation bar:
+
+1. Open the CampusFlow application (`http://localhost:5173`).
+2. Click **Try Demo** in the top navigation bar to open the **Explore CampusFlow Demo** dialog.
+3. Choose either the **Admin Demo** or **Student Demo** card.
+4. Click **Copy** next to the email and password, or click **Use This Account** to navigate to Sign In with the email and password pre-filled.
+5. Review the credentials and click **Sign in** manually (the app does not auto-submit login).
+6. Explore the Student or Admin workspace.
+
+### Admin Demo
+- **Email:** `admin@campusflow.edu`
+- **Password:** `Admin@123`
+- **Access:** Campus administration dashboard, all complaints, shared incidents, AI recommendation approval/override, and escalations.
+
+### Student Demo
+- **Email:** `student@campusflow.edu`
+- **Password:** `Student@123`
+- **Access:** Student complaint submission, personal complaint history, AI triage view, linked incident tracking, and notifications.
+
+> These are shared demonstration accounts provided for hackathon evaluation. Please use the **Try Demo** option for the easiest access.
+
+*Note: Demo login credentials are for signing into the running CampusFlow UI. Configuring the backend locally requires your own MongoDB Atlas connection string and Adaption Labs API key in `backend/.env`.*
+
+---
+
+## D. Recommended Judge Evaluation Workflow
+
+Follow these steps in order to test the complete CampusFlow workflow end-to-end:
+
+### Step 1 — Explore the Student Workspace
+1. Sign in using the **Student Demo** account (`student@campusflow.edu`).
+2. Review the Student Workspace (`/student`), including the summary cards (**Total Submitted**, **Active Complaints**, **Linked to Incident**) and existing complaint records.
+
+### Step 2 — Submit a New Complaint
+1. Click **New Complaint** (`/student/complaints/new`).
+2. Enter the complaint details (example below) and optionally attach a JPEG, PNG, WebP, or PDF file (max 5 MB):
+   - **Title:** `Laboratory Projector Not Working`
+   - **Category:** `Classroom Equipment`
+   - **Location:** `Computer Lab 3`
+   - **Description:** `The projector in Computer Lab 3 is not turning on, preventing students from viewing lecture slides during practical sessions.`
+3. Click **Submit**.
+
+### Step 3 — Observe AI Complaint Analysis
+Open the newly created complaint from the dashboard to view the **AI Recommendation** card generated by Adaption Labs AI (`deepseek-v4-flash`):
+- Complaint summary
+- Extracted category and location
+- Urgency and impact assessment
+- Recommended priority and reasoning
+- Recommended department and reasoning
+
+AI outputs are advisory recommendations for administrative review—they are not treated as final operational decisions without admin approval.
+
+### Step 4 — Understand Duplicate Detection
+CampusFlow distinguishes individual **complaints** from shared **incidents**:
+1. Submit a complaint about a Hostel B Wi-Fi outage (e.g., *No Wi-Fi connectivity in Hostel Block B 3rd floor*).
+2. Submit a second complaint describing the same Hostel B Wi-Fi problem.
+3. CampusFlow's duplicate-detection node checks the new complaint against open incidents using deterministic category matching and location/text Jaccard similarity (not an LLM-based duplicate detector).
+4. When a match is found, the new complaint is linked to the existing incident while preserving both individual complaint records.
+
+### Step 5 — Explore Admin Workspace
+1. Sign out from the student account and sign in using the **Admin Demo** account (`admin@campusflow.edu`).
+2. Open the **Admin Dashboard** (`/admin`) to inspect the KPI summary, **Incidents Requiring Attention**, and **AI Decision Audit History**.
+3. Open **Complaints** (`/admin/complaints`) or **Incidents** (`/admin/incidents`) to review pending items and AI recommendations.
+
+### Step 6 — Manage the Shared Incident
+Open an incident (`/admin/incidents/:id`) to:
+- Inspect the linked student complaints and the unique affected students count.
+- Approve or override the AI-recommended category, priority, and department (with an override reason if modified).
+- Update incident status (`pending_review` -> `in_progress` -> `resolved`) and add progress notes.
+- Record resolution notes and upload optional resolution evidence.
+- View the chronological **Progress History** timeline and verify or reopen the incident.
+
+### Step 7 — Return to Student Workspace
+1. Sign back in as the **Student Demo** user (`student@campusflow.edu`).
+2. Reopen your dashboard and click your complaint to see the updated complaint status, linked incident progress, and resolution details without needing to contact campus staff directly.
+
+---
+
+## E. Adaption Labs AI Implementation
+
+### Provider, SDK & Model
+- **AI Provider:** Adaption Labs API
+- **SDK:** Python Adaption SDK (`adaption>=0.16.0`)
+- **Model:** `deepseek-v4-flash`
+
+### Environment Configuration
+The backend reads the following variables from `backend/.env` via Pydantic `Settings` (`backend/app/config.py`):
+- `ADAPTION_API_KEY`
+- `ADAPTION_MODEL=deepseek-v4-flash`
+
+### How the AI Integration Works
+1. A student submits a complaint (`POST /api/complaints`).
+2. FastAPI validates the request payload and optional file attachment.
+3. The backend queries active open incidents (`pending_review`, `in_progress`, `reopened`) from MongoDB.
+4. The LangGraph workflow (`_build_triage_graph()` in `backend/app/ai_triage.py`) starts.
+5. **Node 1 (`_understand_and_recommend_node`):** Initializes `Adaption(api_key=settings.ADAPTION_API_KEY.strip())` and calls `client.responses.create(...)` with `model=settings.ADAPTION_MODEL`, `instructions=system_prompt`, `input=user_prompt`, `temperature=0.1`, and `max_output_tokens=1000`.
+6. `response.output_text` is parsed as JSON and validated against the `LLMComplaintAnalysis` Pydantic model.
+7. Category, priority, and department values are normalized against the allowed enums in `backend/app/schemas.py`.
+8. **Node 2 (`_detect_duplicate_node`):** Runs deterministic category + token-overlap (Jaccard) similarity against open incidents.
+9. The backend persists the new or updated incident and the complaint record (including `aiRecommendation`) in MongoDB.
+10. Administrators review and approve or override the AI recommendation in the Admin interface.
+
+### AI Failure & Fallback Handling
+- If `ADAPTION_API_KEY` is missing, the Adaption API request raises an exception, or `response.output_text` fails JSON/Pydantic validation:
+  - The complaint submission is **still preserved** in MongoDB.
+  - The system applies deterministic category-to-department mapping (`CATEGORY_TO_DEPARTMENT`).
+  - `aiStatus` is explicitly set to `"failed"` with `aiError` recorded, and the summary is prefixed with `[AI Unavailable - Manual Review Required]` or `[AI Processing Failed - Manual Review Required]`.
+  - Fallback recommendations are never presented as AI-generated, ensuring an AI outage never blocks campus complaint submission.
+
+---
+
+## F. Technology Stack
+
+| Layer | Technologies Used |
 | --- | --- |
-| Student | Register, submit and track complaints, view linked incidents, receive notifications, and interact with resolution outcomes |
-| Admin | Review complaints and AI recommendations, manage incidents, update status, add progress notes, resolve incidents, verify/reopen resolution, and monitor analytics |
+| **Frontend** | React 19, Vite 7, JavaScript (ES Modules), Tailwind CSS 4, React Router 7, Axios, Lucide React |
+| **Backend** | Python 3.13, FastAPI, Pydantic, Pydantic Settings, Uvicorn |
+| **Database** | MongoDB Atlas, PyMongo |
+| **AI & Workflow** | Adaption Labs API, `deepseek-v4-flash`, Adaption Python SDK (`adaption`), LangGraph |
+| **Authentication & Security** | JWT (`PyJWT`), `bcrypt` password hashing, Role-Based Access Control (`student`, `admin`) |
 
-## Current Implementation Status
+---
 
-| Area | Status | Summary |
-| --- | --- | --- |
-| Frontend UI | **Completed** | React pages and role layouts are implemented for both roles |
-| Local mock application | **Completed** | Development-only in-memory data supports login, dashboards, complaints, incidents, notifications, and actions |
-| Authentication UI and token flow | **Needs Integration** | Frontend flow exists; no backend authentication implementation is present |
-| Student features | **Partially Completed** | Submission/history/detail, attachment validation, incident linking and notifications exist in UI/mock mode |
-| Admin features | **Partially Completed** | Dashboards and incident actions exist in UI/mock mode |
-| Backend API | **Not Started in this repository** | No FastAPI project or routes are present |
-| MongoDB persistence | **Not Started in this repository** | No database models or connection code are present |
-| LangGraph workflow | **Not Started** | No LangGraph package or workflow graph is present |
-| TrueFoundry integration | **Not Started** | No gateway client or credential configuration is present |
-| End-to-end integration | **Not Started** | Frontend service calls assume routes that do not exist in this repository |
-| Notifications | **Needs Integration** | UI and mock polling exist; real delivery/push/WebSocket behavior is absent |
-| Production build | **Verified** | `npm run build` succeeds |
-| Lint | **Verified** | `npm run lint` succeeds |
-
-### Verified
-
-- Responsive React application with role-based route guards.
-- Two roles: `student` and `admin`.
-- Mock login and registration.
-- Student complaint submission and local attachment metadata.
-- Student complaint history and detail pages.
-- Student AI recommendation display.
-- Admin all-complaint and incident views.
-- Admin dashboard, escalation and AI decision views.
-- Mock incident approval/override, status updates, progress notes, resolution, verification and reopening.
-- Notification polling every 30 seconds.
-- Privacy and terms pages.
-
-### Not Verified as Working End-to-End
-
-- Real registration/login/token validation.
-- Server-side role authorization.
-- Database persistence.
-- Real file upload storage.
-- AI processing or duplicate detection.
-- Incident clustering.
-- Notification creation and delivery.
-- Cross-device/cross-session state.
-- Backend evidence storage/download.
-
-## Technology Stack
-
-### Implemented
-
-| Technology | Use |
-| --- | --- |
-| React 19 | UI and application state |
-| Vite | Development server and production bundling |
-| React Router 7 | Routing and route guards |
-| Tailwind CSS 4 | Styling integration |
-| Axios | HTTP API client |
-| Lucide React | Icons |
-| JavaScript ES modules | Application source |
-| localStorage | Access-token storage |
-| ESLint | Source linting |
-
-Custom CSS variables and reusable component styles are in `src/index.css` and `src/styles/tokens.css`.
-
-### Planned, Not Implemented
-
-| Technology | Intended Use |
-| --- | --- |
-| FastAPI | Backend REST APIs and orchestration |
-| Python | Backend and AI workflow implementation |
-| MongoDB | Users, complaints, incidents, AI results and notification persistence |
-| LangGraph | Multi-step agent workflow orchestration |
-| TrueFoundry AI Gateway | Secure access to an LLM |
-
-Do not add or configure these technologies until the backend module and API contract are established.
-
-## Architecture
+## G. System Architecture
 
 ```mermaid
-flowchart LR
-    U[Student or Admin browser] --> FE[React 19 and Vite frontend]
-    FE --> AC[Axios API client]
-    AC -->|USE_MOCKS=false| API[Planned FastAPI backend]
-    AC -->|USE_MOCKS=true| MOCK[In-memory mockStore]
-    API --> DB[(Planned MongoDB)]
-    API --> LG[Planned LangGraph workflow]
-    LG --> TF[Planned TrueFoundry AI Gateway]
-    TF --> LG
-    LG --> API
+flowchart TD
+    U[Student / Admin] --> FE[React 19 + Vite Frontend]
+    FE --> API[FastAPI Backend]
+    API --> AUTH[JWT Auth, RBAC & Request Validation]
+    AUTH --> DB[(MongoDB Atlas Persistence)]
+    DB --> LG[LangGraph Triage Workflow]
+    LG --> AI[Adaption Labs Responses API - deepseek-v4-flash]
+    AI -->|Valid JSON| VAL[Pydantic Validation - LLMComplaintAnalysis]
+    AI -->|Missing Key / API Error / Invalid JSON| FB[Deterministic Category-to-Department Fallback - aiStatus: failed]
+    VAL --> DUP[Deterministic Duplicate Detection]
+    FB --> DUP
+    DUP --> INC[Incident Creation or Linking in MongoDB]
+    INC --> ADM[Admin Review & Approval / Override]
+    ADM --> UPD[Incident Status Updates & Timeline]
+    UPD --> TRK[Student Progress Tracking & Notifications]
 ```
 
-The frontend does not contain a server implementation. With `VITE_USE_MOCKS=true` in development, service modules bypass Axios and mutate `src/mocks/mockStore.js`. Mock state is not durable across reloads or devices.
+---
 
-## Repository Structure
-
-```text
-CampusFlow/
-├── .env.example                 # Frontend environment variable template
-├── README.md                    # Project handover document
-├── docs/
-│   └── api-assumptions.md       # Proposed API contract and role migration notes
-├── public/
-│   └── favicon.svg
-├── src/
-│   ├── App.jsx                  # Router tree and providers
-│   ├── main.jsx                 # React entry point
-│   ├── index.css                # Global styles
-│   ├── components/
-│   │   ├── common/              # Reusable UI components
-│   │   ├── layout/              # Public, application and role layouts
-│   │   └── notifications/       # Notification bell
-│   ├── constants/
-│   │   ├── domain.js            # Categories, priorities, departments, attachment limits
-│   │   └── routes.js            # Route definitions
-│   ├── context/
-│   │   ├── AuthContext.jsx
-│   │   ├── NotificationContext.jsx
-│   │   └── *ContextValue.js
-│   ├── hooks/
-│   │   ├── useAuth.js
-│   │   └── useNotifications.js
-│   ├── mocks/mockStore.js       # In-memory users, complaints, incidents and notifications
-│   ├── pages/
-│   │   ├── Landing/Login/Register/Privacy/Terms
-│   │   ├── student/             # Student dashboard, submit complaint and detail
-│   │   ├── admin/               # Admin dashboard, complaints and incidents
-│   │   └── common/              # Notifications and profile
-│   ├── routes/
-│   │   ├── ProtectedRoute.jsx
-│   │   └── PublicOnlyRoute.jsx
-│   ├── services/
-│   │   ├── apiClient.js         # Axios instance, auth header and error handling
-│   │   ├── authService.js
-│   │   ├── complaintService.js
-│   │   ├── incidentService.js
-│   │   ├── adminService.js
-│   │   └── notificationService.js
-│   ├── styles/tokens.css
-│   └── utils/
-│       ├── format.js
-│       ├── roleRoutes.js
-│       └── tokenStorage.js
-├── eslint.config.js
-├── vite.config.js               # React/Tailwind plugins and `@` alias
-└── package.json
-```
-
-There is no `backend/`, `server/`, `api/`, `database/`, `requirements.txt`, Python module, or MongoDB schema in the inspected repository.
-
-## Routing
-
-| Path | Role | Purpose |
-| --- | --- | --- |
-| `/` | Public | Landing page |
-| `/login` | Public-only | Login |
-| `/register` | Public-only | Registration |
-| `/privacy` | Public | Privacy |
-| `/terms` | Public | Terms |
-| `/student` | Student | Complaint dashboard |
-| `/student/complaints/new` | Student | Create complaint |
-| `/student/complaints/:id` | Student | Complaint and linked incident detail |
-| `/student/notifications` | Student | Notifications |
-| `/student/profile` | Student | Profile |
-| `/admin` | Admin | Admin dashboard |
-| `/admin/complaints` | Admin | All complaints |
-| `/admin/incidents` | Admin | Shared incidents |
-| `/admin/incidents/:id` | Admin | AI recommendations and incident management |
-| `/admin/escalations` | Admin | High/critical/reopened incidents |
-| `/admin/notifications` | Admin | Notifications |
-| `/admin/profile` | Admin | Profile |
-
-Unknown routes redirect to `/`. Authenticated users attempting an unavailable role route are redirected to their role home route.
-
-## Authentication and Authorization
-
-The frontend:
-
-- Stores the access token in `localStorage` under `campusflow_access_token`.
-- Adds `Authorization: Bearer <token>` to Axios requests.
-- Calls `GET /api/auth/me` on initialization when a token exists.
-- Clears the token and redirects to login on a frontend-intercepted `401`.
-- Hides routes using `ProtectedRoute` role checks.
-
-Mock authentication accepts known mock email addresses and creates mock tokens.
-
-Important limitations:
-
-- The public registration form allows the user to select `student` or `admin`. The backend must prevent unapproved public Admin registration.
-- Frontend role guards are UI controls, not security boundaries.
-- The backend must independently verify identity and role.
-- No refresh-token implementation, account verification, password reset, CSRF policy, or server-side session policy is present.
-
-## Student Features
-
-### Implemented in UI and mock mode
-
-- Account registration and login.
-- Complaint submission with title, category, location, description and optional attachment.
-- Title at least 5 characters, location required, description at least 15 characters.
-- JPEG, PNG, WebP or PDF attachments, maximum 5 MB.
-- Complaint history and summary counts.
-- Complaint detail and AI recommendation display.
-- Linked incident status and timeline.
-- Notification list/read state and 30-second polling.
-- Student-side resolution verification/reopening controls.
-
-### Not implemented
-
-- Server-side persistence.
-- Real attachment storage/download.
-- Real-time AI processing updates.
-- Backend-verified complaint ownership.
-- Notification preferences or push notifications.
-- Formal student resolution-verification policy.
-
-Mock login accounts:
-
-| Role | Email | Password |
-| --- | --- | --- |
-| Student | `student@campusflow.edu` | Any non-empty value |
-| Admin | `admin@campusflow.edu` | Any non-empty value |
-
-## Admin Features
-
-### Implemented in UI and mock mode
-
-- Operations dashboard summary.
-- All complaints and incidents.
-- Escalation view.
-- AI recommendation and decision audit views.
-- Approve or override category, priority and department.
-- Update status to pending review, in progress or resolved.
-- Add progress notes.
-- Resolve an incident with a resolution note.
-- Attach a mock evidence filename.
-- Verify or reopen an incident.
-- View linked complaints, affected-user counts and timelines.
-
-### Not implemented
-
-- Server-side analytics/persistence.
-- Real AI decision records.
-- Real evidence storage/download.
-- Backend authorization.
-- Admin audit-log persistence.
-- Multi-admin approval policy.
-
-## Database Structure and Complaint/Incident Model
-
-The mock data suggests these structures.
-
-### User
-
-```text
-id
-name
-email
-role = student | admin
-createdAt
-```
-
-### Complaint
-
-```text
-id
-title
-description
-category
-location
-status
-studentId
-studentName
-incidentId
-attachments
-aiRecommendation
-timeline
-createdAt
-updatedAt
-```
-
-Observed status values include `ai_processing`, `linked_to_incident`, `pending_review`, `in_progress`, `resolved`, `verified`, and `reopened`.
-
-### Shared Incident
-
-```text
-id
-title
-category
-location
-status
-priority
-department
-affectedUsersCount
-linkedComplaints
-aiRecommendation
-isAiApproved
-adminNotes
-resolutionNote
-evidenceFileNames
-timeline
-createdAt
-updatedAt
-```
-
-MongoDB collections and exact backend schemas remain to be defined. The relationship is likely complaint-to-incident, with each complaint optionally referencing an incident.
-
-## AI Agent and Workflow
-
-### Intended Workflow
-
-```mermaid
-sequenceDiagram
-    participant S as Student
-    participant FE as React Frontend
-    participant API as Planned FastAPI
-    participant DB as Planned MongoDB
-    participant LG as Planned LangGraph
-    participant TF as Planned TrueFoundry
-    participant A as Admin
-
-    S->>FE: Submit complaint
-    FE->>API: POST /api/complaints
-    API->>DB: Persist complaint
-    API->>LG: Start triage workflow
-    LG->>TF: Request structured AI analysis
-    TF-->>LG: Analysis result
-    LG->>LG: Extract, summarize, find duplicates, estimate priority, recommend department
-    LG-->>API: Structured recommendation
-    API->>DB: Store complaint and recommendation
-    API-->>FE: Complaint status and recommendation
-    A->>FE: Review recommendation
-    FE->>API: Approve or override recommendation
-    API->>DB: Persist final values and audit record
-```
-
-| Step | Frontend | Backend | AI |
-| --- | --- | --- | --- |
-| Submit complaint | Implemented/mocked | Not implemented | None |
-| Save complaint | Proposed API call | Missing | None |
-| Extract/analyze | Not implemented | Missing | Planned |
-| Find duplicates | Mock display only | Missing | Planned |
-| Recommend grouping | Mock display only | Missing | Planned |
-| Estimate priority | Mock display only | Missing | Planned |
-| Recommend department | Mock display only | Missing | Planned |
-| Store AI result | Proposed contract | Missing | Backend responsibility |
-| Admin approval/override | Implemented/mocked | Missing | AI has no final authority |
-
-LangGraph and TrueFoundry are planned architecture names, not integrated libraries or services in the current repository.
-
-## API Contract
-
-The routes below are proposals documented in `docs/api-assumptions.md`. No backend endpoint implementation is present here.
-
-### Authentication
-
-| Method | Endpoint | Purpose | Auth |
-| --- | --- | --- | --- |
-| POST | `/api/auth/register` | Create account | No |
-| POST | `/api/auth/login` | Create access token | No |
-| GET | `/api/auth/me` | Return current user | Bearer |
-| POST | `/api/auth/logout` | End session | Bearer |
-
-Assumed shapes:
-
-- Register: `{ name, email, password, role }`
-- Login: `{ email, password }`
-- Auth: `{ accessToken, tokenType, user }`
-
-### Complaints
-
-| Method | Endpoint | Purpose | Auth |
-| --- | --- | --- | --- |
-| POST | `/api/complaints` | Submit complaint | Student |
-| GET | `/api/complaints/my` | List current student's complaints | Student |
-| GET | `/api/complaints/{id}` | Get complaint and timeline | Student/Admin |
-| GET | `/api/complaints` | List all complaints | Admin |
-
-Complaint creation accepts JSON or `multipart/form-data`. JSON fields are `title`, `description`, `category`, and `location`. Multipart also accepts `attachment`.
-
-### Incidents
-
-| Method | Endpoint | Purpose | Auth |
-| --- | --- | --- | --- |
-| GET | `/api/incidents` | List incidents | Admin |
-| GET | `/api/incidents/{id}` | Get incident detail | Student/Admin |
-| GET | `/api/incidents/{id}/timeline` | Get timeline | Student/Admin |
-| PATCH | `/api/incidents/{id}/status` | Update status and optional progress note | Admin |
-| POST | `/api/incidents/{id}/resolve` | Resolve and optionally upload evidence | Admin |
-| POST | `/api/incidents/{id}/verify` | Verify resolution | Proposed Admin/Student UI currently calls it |
-| POST | `/api/incidents/{id}/reopen` | Reopen resolution | Proposed Admin/Student UI currently calls it |
-
-Status updates accept `{ status, progressNote? }`. Resolution accepts multipart `resolutionNote` and optional `evidence`. Verification accepts `{ comment? }`. Reopening accepts `{ reason }`.
-
-### Admin
-
-| Method | Endpoint | Purpose | Auth |
-| --- | --- | --- | --- |
-| GET | `/api/admin/dashboard` | Dashboard metrics | Admin |
-| GET | `/api/admin/escalations` | High/critical/reopened incidents | Admin |
-| POST | `/api/admin/incidents/{id}/approve` | Approve or override AI triage | Admin |
-| GET | `/api/admin/ai-decisions` | AI decision records | Admin |
-
-Approval accepts `{ category, priority, department, overrideReason? }`.
-
-### Notifications
-
-| Method | Endpoint | Purpose | Auth |
-| --- | --- | --- | --- |
-| GET | `/api/notifications` | List current-user notifications | Authenticated |
-| PATCH | `/api/notifications/{id}/read` | Mark notification read | Authenticated |
-
-The API assumptions document says the old operator role and `/api/assignments/*` workflow were removed. Those endpoints must not be reintroduced.
-
-## Departments
-
-- IT Department
-- Electrical Department
-- Plumbing Department
-- Housekeeping Department
-- Maintenance Department
-- Campus Security
-
-Departments remain categorization and routing values; they are not users or roles.
-
-## Notifications
-
-The frontend provider loads notifications only when authenticated, polls every 30 seconds, shows unread count, and marks notifications read. No server-sent events, WebSocket, email, SMS, or push implementation exists.
-
-## File Uploads
-
-The complaint form validates JPEG, PNG, WebP or PDF files up to 5 MB and sends them as multipart data in real API mode. The incident resolver sends a resolution note and optional evidence file as multipart data.
-
-Actual upload validation, malware scanning, storage, signed URLs and download authorization require backend implementation.
-
-## Environment and Setup
+## H. Local Installation and Setup
 
 ### Prerequisites
+- **Python** 3.11+ (tested on Python 3.13)
+- **Node.js** 20+ and **npm** 10+
+- **MongoDB Atlas** account (or reachable MongoDB instance)
+- **Adaption Labs API key**
 
-- Node.js 20 or newer.
-- npm 10 or newer.
-- A planned FastAPI backend for real API mode.
-- MongoDB and backend AI credentials only when those services are implemented.
+### 1. Backend Setup (`backend/`)
 
-### Frontend Installation
-
-```bash
-cd /path/to/CampusFlow
-npm install
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-On Unix-like shells, use `cp .env.example .env`.
+Edit `backend/.env` and provide your own values (variable names match `backend/app/config.py`):
 
-Frontend variables:
+```env
+MONGODB_URL=mongodb+srv://<username>:<password>@<cluster-url>/?retryWrites=true&w=majority&appName=CampusFlow
+MONGODB_DATABASE=campusflow
 
-| Variable | Purpose | Example |
-| --- | --- | --- |
-| `VITE_API_BASE_URL` | FastAPI backend base URL | `http://localhost:8000` |
-| `VITE_USE_MOCKS` | Enables mock adapter only in development | `true` |
+JWT_SECRET_KEY=replace-with-a-long-random-secret
+JWT_ALGORITHM=HS256
+JWT_EXPIRE_MINUTES=1440
 
-Mock mode requires both `npm run dev` and `VITE_USE_MOCKS=true`; mock behavior is excluded from production builds.
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+UPLOAD_DIR=uploads
 
-### Run
+SEED_DEMO_USERS=true
+DEMO_ADMIN_EMAIL=admin@campusflow.edu
+DEMO_ADMIN_PASSWORD=Admin@123
+DEMO_STUDENT_EMAIL=student@campusflow.edu
+DEMO_STUDENT_PASSWORD=Student@123
 
-```bash
-npm run dev
-npm run lint
-npm run build
-npm run preview
+ADAPTION_API_KEY=your-adaption-api-key
+ADAPTION_MODEL=deepseek-v4-flash
 ```
 
-Vite normally serves at `http://localhost:5173`; the exact port is reported by Vite. The production bundle is generated in `dist/`.
+Start the FastAPI backend on port `8000`:
 
-No backend setup or start command can be documented until the FastAPI repository/module is added or connected. `http://localhost:8000` is only a frontend assumption.
+```powershell
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+```
 
-## Known Issues and Pending Work
+Run backend automated tests (uses `mongomock` and mocked Adaption client):
 
-1. **No backend repository implementation:** real API actions fail without a separate compatible FastAPI server.
-2. **All API endpoints are assumptions:** route names and payloads are not verified against a backend.
-3. **Mock state is ephemeral:** submissions and actions do not survive reload or work across devices.
-4. **Public registration can select Admin:** this is a role-elevation risk for a real backend.
-5. **Student UI exposes verification/reopening:** policy is ambiguous and must be enforced backend-side.
-6. **Complaint visibility is mock-compatible only:** server-side ownership and role isolation are unverified.
-7. **Token handling has no refresh or secure-cookie policy:** localStorage token storage needs a threat model.
-8. **Attachment handling is not persistent:** only mock metadata/filenames are stored.
-9. **No AI implementation:** no summary, duplicate detection, grouping, priority or department automation exists.
-10. **No database implementation:** no durable users, complaints, incidents or audit records exist.
-11. **No notifications backend:** polling cannot receive newly created events.
-12. **No end-to-end tests:** API, role and status differences are unverified.
-13. **Potential inconsistent resolved statuses:** source uses `resolved`, `verified`, `completed`, and `reopened`.
-14. **No Operator implementation remains:** only historical cleanup is documented; no operator code exists.
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -v
+```
 
-## Development Roadmap
+### 2. Frontend Setup (`frontend/`)
 
-### Phase 1 — Stabilise the Existing Application
+Open a **second terminal**:
 
-- Confirm and implement the FastAPI backend/API contract.
-- Replace public Admin registration with secure provisioning.
-- Standardize status enums.
-- Decide Student versus Admin verification/reopening authorization.
-- Test the existing frontend build and lint baseline.
-
-### Phase 2 — Complete Complaint Management
-
-- Implement durable MongoDB users and complaints.
-- Implement server-side ownership.
-- Add real multipart upload storage.
-- Verify history/detail retrieval and status transitions.
-- Link complaints to shared incidents.
-
-### Phase 3 — Complete AI Integration
-
-- Implement LangGraph orchestration.
-- Integrate TrueFoundry.
-- Generate structured summary/location/category.
-- Implement duplicate detection and grouping.
-- Persist priority and department recommendations.
-
-### Phase 4 — Complete Incident Management
-
-- Implement durable incidents and linked complaint relationships.
-- Implement approval/override audit records.
-- Implement status updates, progress history and evidence storage.
-- Implement verification/reopening policy.
-- Add notification creation.
-
-### Phase 5 — Testing and Final Integration
-
-- Test Student and Admin role isolation.
-- Test mock and real API modes.
-- Test multipart uploads and AI failure behavior.
-- Add end-to-end complaint/incident workflows.
-- Test responsive layouts and error states.
-- Prepare a reproducible hackathon demo.
-
-## Team Responsibilities
-
-| Team Member | Responsibility |
-| --- | --- |
-| Dwaipayan Barui | Backend and database |
-| Rounak Dasgupta | Frontend development |
-| Swagata Debnath | LangGraph agent workflow and full-stack integration |
-| Saket Govindam Shaw | TrueFoundry and AI integration |
-
-Keep module boundaries clear:
-
-- Rounak owns React pages, components and frontend API calls.
-- Dwaipayan owns FastAPI routes, MongoDB models and persistence.
-- Swagata owns LangGraph orchestration and backend workflow coordination.
-- Saket owns TrueFoundry gateway configuration and LLM prompting/structured responses.
-
-API contract changes require frontend/backend coordination. AI credentials belong only in backend or gateway configuration, never in React or `VITE_*` variables.
-
-## Development Commands
-
-```bash
+```powershell
+cd frontend
 npm install
+Copy-Item .env.example .env
 npm run dev
-npm run lint
-npm run build
-npm run preview
 ```
 
-The repository currently does not define test scripts.
+Ensure `frontend/.env` points to your local backend:
 
-## Security and Secrets
+```env
+VITE_API_BASE_URL=http://localhost:8000
+VITE_USE_MOCKS=false
+```
 
-- Never commit access tokens, passwords, MongoDB credentials or TrueFoundry keys.
-- `VITE_*` values are publicly visible in the frontend bundle.
-- Keep AI gateway credentials on the backend or in the TrueFoundry environment.
-- Use CORS allowlists for the deployed frontend origin.
-- Enforce role authorization on every backend endpoint.
-- Validate file metadata and content on the backend.
+Vite serves the local development frontend at `http://localhost:5173`.
 
-## Instructions for Future AI Assistants
+### 3. API Documentation (Swagger UI)
+Once the backend is running, inspect and test all endpoints interactively at:
 
-- Read this README completely before suggesting or implementing changes.
-- Treat this README as project context, not proof that every feature currently works.
-- Inspect the actual source code before modifying anything.
-- Preserve the existing React/Vite architecture unless a necessary change requires otherwise.
-- Avoid rebuilding working frontend features unnecessarily.
-- Avoid introducing dependencies unless they solve a demonstrated need.
-- Maintain exactly two product roles: `student` and `admin`.
-- Do not reintroduce the `operator` role, operator dashboard, assignments or assignment workflow.
-- Keep departments as categorization and routing values, not accounts or roles.
-- Keep AI processing in the backend. Do not put LangGraph or TrueFoundry credentials in React.
-- Never expose API credentials or secrets in frontend code or `VITE_*` variables.
-- Keep frontend and backend API contracts synchronized in `src/services/` and `docs/api-assumptions.md`.
-- Clearly identify relevant files and backend coordination before major changes.
-- Avoid modifying another team member's module unnecessarily.
-- Explain required backend/frontend coordination.
-- Use mock mode only for local frontend verification.
-- Test changes and report exactly what was changed.
-- Never claim a feature works end-to-end without verifying frontend and backend together.
-- Update this README whenever architecture, features or development status changes.
+`http://localhost:8000/docs`
 
-### Recommended Continuation Procedure
+---
 
-1. Read this README.
-2. Inspect the relevant source files.
-3. Check the current Git status and branch before making changes.
-4. Identify the next highest-priority incomplete task.
-5. Implement incrementally.
-6. Update or add focused tests where supported.
-7. Run `npm run lint` and `npm run build` for frontend changes.
-8. Update this README after architecture or status changes.
+## I. Important Notes for Evaluators
+
+- Use the **Try Demo** button in the top navigation bar for the quickest login experience.
+- **Admin** (`admin@campusflow.edu`) and **Student** (`student@campusflow.edu`) accounts provide separate dashboards and role-restricted actions.
+- The **Admin** account reviews and manages all complaints and shared incidents.
+- The **Student** account submits new complaints and tracks their progress.
+- AI recommendations are advisory and require administrative approval or override.
+- Multiple duplicate complaints may be linked to a single shared incident while keeping each individual complaint intact.
+- Demo credentials are intended for hackathon evaluation only; running the project locally requires valid `MONGODB_URL` and `ADAPTION_API_KEY` values in `backend/.env`.
+
+---
+
+## J. Project Scope and Future Enhancements
+
+### Implemented in Current MVP
+- Two-role React + Vite SPA (`student` and `admin`) with **Try Demo** modal and credential pre-fill.
+- FastAPI REST API with JWT authentication, bcrypt hashing, and RBAC.
+- MongoDB Atlas persistence (`users`, `complaints`, `incidents`, `ai_decisions`, `notifications`).
+- LangGraph 2-node triage workflow using Adaption Labs Responses API (`deepseek-v4-flash`) and deterministic duplicate detection.
+- Local file storage (`backend/uploads/`) for complaint attachments and resolution evidence.
+
+### Planned / Future Enhancements
+- Dedicated department-level **Operator** role and `/api/assignments/*` technician dispatch workflow.
+- Cloud object storage (S3-compatible) for attachments and evidence.
+- Redis caching, rate limiting, and background SLA escalation workers.
+- Real-time WebSocket/SSE notifications and email/SMS alerts.
+- Embedding-based semantic duplicate clustering.

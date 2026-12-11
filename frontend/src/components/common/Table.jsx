@@ -19,7 +19,7 @@ export function Table({
   return (
     <>
       {/* Desktop & tablet table */}
-      <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)] sm:block">
+      <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] sm:block">
         <table className="min-w-full divide-y divide-[var(--border-default)] text-left text-sm">
           <thead className="sticky top-0 z-10 bg-[var(--gray-50)]">
             <tr>
@@ -62,7 +62,7 @@ export function Table({
                 className={cn(
                   "transition-colors duration-150",
                   onRowClick &&
-                    "cursor-pointer hover:bg-[var(--gray-50)] focus-visible:bg-[var(--accent-50)] focus-visible:outline-none"
+                    "cursor-pointer hover:bg-[var(--accent-50)]/40 focus-visible:bg-[var(--accent-50)] focus-visible:outline-none"
                 )}
               >
                 {columns.map((col) => (
@@ -97,7 +97,7 @@ export function Table({
             key={keyExtractor(row)}
             onClick={onRowClick ? () => onRowClick(row) : undefined}
             className={cn(
-              "rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4",
+              "rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]",
               onRowClick &&
                 "cursor-pointer transition-colors duration-150 hover:border-[var(--border-strong)]"
             )}

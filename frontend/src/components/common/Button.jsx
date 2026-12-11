@@ -35,7 +35,7 @@ export function Button({
       type={type}
       disabled={disabled || isLoading}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-medium transition-colors duration-150",
+        "inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-medium transition-all duration-150 active:scale-[0.99]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
         "disabled:cursor-not-allowed disabled:opacity-50",
         VARIANT_CLASSES[variant],
@@ -47,7 +47,7 @@ export function Button({
       {isLoading && (
         <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
       )}
-      <span>{children}</span>
+      {children}
     </button>
   );
 }

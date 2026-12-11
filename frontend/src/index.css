@@ -9,6 +9,8 @@
     line-height: 1.5;
     color: var(--text-primary);
     background-color: var(--bg-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {

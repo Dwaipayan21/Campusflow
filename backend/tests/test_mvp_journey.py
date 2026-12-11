@@ -37,7 +37,8 @@ def test_public_admin_registration_blocked(client: TestClient):
     assert res.status_code == 403
 
 
-def test_full_mvp_journey_with_duplicate_hostel_b_wifi(client: TestClient):
+def test_full_mvp_journey_with_duplicate_hostel_b_wifi(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "ADAPTION_API_KEY", "")
     # 1. Student 1 registers
     reg1 = client.post(
         "/api/auth/register",
@@ -153,29 +154,26 @@ def test_full_mvp_journey_with_duplicate_hostel_b_wifi(client: TestClient):
     assert s1_comp.json()["status"] == "resolved"
 
 
-def test_truefoundry_ai_integration_when_configured(client: TestClient, monkeypatch):
-    monkeypatch.setattr(settings, "TRUEFOUNDRY_API_KEY", "test-tf-key")
-    monkeypatch.setattr(settings, "TRUEFOUNDRY_BASE_URL", "https://gateway.example.com/v1")
-    monkeypatch.setattr(settings, "TRUEFOUNDRY_MODEL", "openai-main/gpt-4o-mini")
+def test_adaption_ai_integration_and_normalization(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "ADAPTION_API_KEY", "test-adaption-key")
+    monkeypatch.setattr(settings, "ADAPTION_MODEL", "deepseek-v4-flash")
 
     fake_json = (
         '{"summary": "Power tripping in Central Library 2nd floor.", '
-        '"extractedCategory": "Electricity & Power", '
+        '"extractedCategory": "electricity & power", '
         '"extractedLocation": "Central Library, 2nd Floor", '
         '"urgency": "high", '
         '"impact": "Affects entire reading room", '
-        '"recommendedPriority": "critical", '
+        '"recommendedPriority": "CRITICAL", '
         '"priorityReason": "Electrical hazard in occupied study hall.", '
-        '"recommendedDepartment": "Electrical Department", '
+        '"recommendedDepartment": "electrical department", '
         '"departmentReason": "Licensed electrician required."}'
     )
-    fake_choice = MagicMock()
-    fake_choice.message.content = fake_json
-    fake_completion = MagicMock()
-    fake_completion.choices = [fake_choice]
+    fake_response = MagicMock()
+    fake_response.output_text = fake_json
 
-    with patch("app.ai_triage.OpenAI") as mock_openai:
-        mock_openai.return_value.chat.completions.create.return_value = fake_completion
+    with patch("app.ai_triage.Adaption") as mock_adaption:
+        mock_adaption.return_value.responses.create.return_value = fake_response
 
         login_res = client.post(
             "/api/auth/login",
@@ -195,9 +193,106 @@ def test_truefoundry_ai_integration_when_configured(client: TestClient, monkeypa
         )
         assert res.status_code == 201
         comp = res.json()["complaint"]
-        assert comp["aiRecommendation"]["aiStatus"] == "success"
-        assert comp["aiRecommendation"]["recommendedPriority"] == "critical"
-        assert comp["aiRecommendation"]["recommendedDepartment"] == "Electrical Department"
+        rec = comp["aiRecommendation"]
+        assert rec["aiStatus"] == "success"
+        assert rec["aiError"] is None
+        assert rec["modelName"] == "deepseek-v4-flash"
+        assert rec["extractedCategory"] == "Electricity & Power"
+        assert rec["recommendedPriority"] == "critical"
+        assert rec["recommendedDepartment"] == "Electrical Department"
+        mock_adaption.assert_called_once_with(api_key="test-adaption-key")
+
+
+def test_adaption_missing_api_key_uses_fallback(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "ADAPTION_API_KEY", "")
+
+    with patch("app.ai_triage.Adaption") as mock_adaption:
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": settings.DEMO_STUDENT_EMAIL, "password": settings.DEMO_STUDENT_PASSWORD},
+        )
+        headers = {"Authorization": f"Bearer {login_res.json()['accessToken']}"}
+
+        res = client.post(
+            "/api/complaints",
+            headers=headers,
+            json={
+                "title": "Broken tap in Academic Block A",
+                "description": "Water tap in ground floor washroom has been leaking continuously.",
+                "category": "Water Supply",
+                "location": "Academic Block A",
+            },
+        )
+        assert res.status_code == 201
+        rec = res.json()["complaint"]["aiRecommendation"]
+        assert rec["aiStatus"] == "failed"
+        assert "not configured" in rec["aiError"]
+        assert rec["recommendedDepartment"] == "Plumbing Department"
+        assert rec["modelName"] == "none"
+        mock_adaption.assert_not_called()
+
+
+def test_adaption_api_exception_uses_fallback(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "ADAPTION_API_KEY", "test-adaption-key")
+    monkeypatch.setattr(settings, "ADAPTION_MODEL", "deepseek-v4-flash")
+
+    with patch("app.ai_triage.Adaption") as mock_adaption:
+        mock_adaption.return_value.responses.create.side_effect = RuntimeError("Gateway timeout")
+
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": settings.DEMO_STUDENT_EMAIL, "password": settings.DEMO_STUDENT_PASSWORD},
+        )
+        headers = {"Authorization": f"Bearer {login_res.json()['accessToken']}"}
+
+        res = client.post(
+            "/api/complaints",
+            headers=headers,
+            json={
+                "title": "Projector not turning on in LH-3",
+                "description": "Ceiling projector in Lecture Hall 3 shows no power light.",
+                "category": "Classroom Equipment",
+                "location": "Lecture Hall 3",
+            },
+        )
+        assert res.status_code == 201
+        rec = res.json()["complaint"]["aiRecommendation"]
+        assert rec["aiStatus"] == "failed"
+        assert "Gateway timeout" in rec["aiError"]
+        assert rec["recommendedDepartment"] == "Maintenance Department"
+
+
+def test_adaption_invalid_json_uses_fallback(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "ADAPTION_API_KEY", "test-adaption-key")
+    monkeypatch.setattr(settings, "ADAPTION_MODEL", "deepseek-v4-flash")
+
+    fake_response = MagicMock()
+    fake_response.output_text = "```json\nnot valid json\n```"
+
+    with patch("app.ai_triage.Adaption") as mock_adaption:
+        mock_adaption.return_value.responses.create.return_value = fake_response
+
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": settings.DEMO_STUDENT_EMAIL, "password": settings.DEMO_STUDENT_PASSWORD},
+        )
+        headers = {"Authorization": f"Bearer {login_res.json()['accessToken']}"}
+
+        res = client.post(
+            "/api/complaints",
+            headers=headers,
+            json={
+                "title": "Main gate RFID reader offline",
+                "description": "RFID scanner at Main Gate entry is unresponsive since 7 AM.",
+                "category": "Safety & Access",
+                "location": "Main Gate",
+            },
+        )
+        assert res.status_code == 201
+        rec = res.json()["complaint"]["aiRecommendation"]
+        assert rec["aiStatus"] == "failed"
+        assert "JSONDecodeError" in rec["aiError"]
+        assert rec["recommendedDepartment"] == "Campus Security"
 
 
 def test_missing_mongodb_url_returns_helpful_error(monkeypatch):
@@ -219,8 +314,9 @@ def test_missing_mongodb_url_returns_helpful_error(monkeypatch):
 
 
 def test_same_student_duplicate_complaints_count_one_affected_student_and_clean_timeline(
-    client: TestClient,
+    client: TestClient, monkeypatch
 ):
+    monkeypatch.setattr(settings, "ADAPTION_API_KEY", "")
     reg = client.post(
         "/api/auth/register",
         json={

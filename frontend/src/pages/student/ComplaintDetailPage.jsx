@@ -249,7 +249,7 @@ export function ComplaintDetailPage() {
                       {complaint.aiRecommendation.summary}
                     </p>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--gray-50)] p-3.5 sm:grid-cols-2">
                     <div>
                       <p className="text-xs font-medium text-[var(--text-muted)]">
                         Recommended Priority

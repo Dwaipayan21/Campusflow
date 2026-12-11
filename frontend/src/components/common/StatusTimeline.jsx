@@ -11,11 +11,15 @@ export function StatusTimeline({
   }
 
   return (
-    <ol className="relative space-y-4 border-l border-[var(--border-default)] pl-5">
-      {events.map((event) => (
+    <ol className="relative space-y-5 border-l border-[var(--border-default)] pl-5">
+      {events.map((event, idx) => (
         <li key={event.id} className="relative">
           <span
-            className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-[var(--radius-badge)] border border-[var(--accent-600)] bg-[var(--bg-surface)]"
+            className={
+              idx === 0
+                ? "absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--accent-600)] bg-[var(--bg-surface)] ring-4 ring-[var(--accent-50)]"
+                : "absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border border-[var(--gray-400)] bg-[var(--bg-surface)]"
+            }
             aria-hidden="true"
           />
           <div className="flex flex-wrap items-baseline justify-between gap-2">

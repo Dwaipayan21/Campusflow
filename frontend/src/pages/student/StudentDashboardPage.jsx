@@ -110,7 +110,7 @@ export function StudentDashboardPage() {
       <div className="space-y-6">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h1 className="text-2xl font-semibold text-[var(--text-primary)]">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               My Complaints
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -119,7 +119,7 @@ export function StudentDashboardPage() {
           </div>
           <Link
             to={ROUTES.STUDENT_NEW_COMPLAINT}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent-600)] px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-[var(--accent-700)]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent-600)] px-4 text-sm font-medium text-white shadow-xs transition-all duration-150 hover:bg-[var(--accent-700)] active:scale-[0.99]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             New Complaint

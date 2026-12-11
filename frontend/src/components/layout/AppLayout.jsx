@@ -25,12 +25,11 @@ export function AppLayout({
         <div className="flex h-14 items-center border-b border-[var(--border-default)] px-5">
           <Link
             to={ROUTES.HOME}
-            className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]"
+            className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-[var(--text-primary)]"
           >
-            <ShieldCheck
-              className="h-5 w-5 text-[var(--accent-600)]"
-              aria-hidden="true"
-            />
+            <span className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-600)] text-white shadow-xs">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
             <span>CampusFlow</span>
           </Link>
         </div>
@@ -50,7 +49,7 @@ export function AppLayout({
                   cn(
                     "flex items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors duration-150",
                     isActive
-                      ? "bg-[var(--accent-50)] text-[var(--accent-700)]"
+                      ? "bg-[var(--accent-50)] text-[var(--accent-700)] ring-1 ring-inset ring-[var(--accent-200)]"
                       : "text-[var(--gray-700)] hover:bg-[var(--gray-100)] hover:text-[var(--text-primary)]"
                   )
                 }
@@ -62,13 +61,23 @@ export function AppLayout({
           })}
         </nav>
 
-        <div className="border-t border-[var(--border-default)] p-4">
-          <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-            {userName}
-          </p>
-          <p className="text-xs capitalize text-[var(--text-muted)]">
-            {userRole}
-          </p>
+        <div className="border-t border-[var(--border-default)] bg-[var(--gray-50)]/60 p-4">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-100)] text-xs font-semibold uppercase text-[var(--accent-700)]"
+              aria-hidden="true"
+            >
+              {(userName || "U").charAt(0)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                {userName}
+              </p>
+              <p className="text-xs capitalize text-[var(--text-muted)]">
+                {userRole}
+              </p>
+            </div>
+          </div>
           <Button
             variant="secondary"
             size="sm"

@@ -4,7 +4,7 @@ export function Card({ children, className }) {
   return (
     <div
       className={cn(
-        "rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)]",
+        "rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]",
         className
       )}
     >

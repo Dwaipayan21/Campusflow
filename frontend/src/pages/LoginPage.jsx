@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/common/Button";
@@ -15,12 +15,24 @@ import { useAuth } from "@/hooks/useAuth";
 import { USE_MOCKS } from "@/services/apiClient";
 
 export function LoginPage() {
+  const location = useLocation();
   const { login, sessionExpiredMessage, clearSessionExpiredMessage } =
     useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(location.state?.prefillEmail || "");
+  const [password, setPassword] = useState(
+    location.state?.prefillPassword || ""
+  );
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.prefillEmail) {
+      setEmail(location.state.prefillEmail);
+    }
+    if (location.state?.prefillPassword) {
+      setPassword(location.state.prefillPassword);
+    }
+  }, [location.state]);
 
   async function handleSubmit(event) {
     event.preventDefault();
