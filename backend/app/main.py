@@ -40,6 +40,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# To keep the backend active 
+@app.get("/ping")
+async def ping():
+    return {"status": "ok", "message": "CampusFlow is awake"}
+
 
 @app.exception_handler(MongoConfigurationError)
 async def mongo_config_exception_handler(request: Request, exc: MongoConfigurationError):
