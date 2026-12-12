@@ -41,9 +41,9 @@ app = FastAPI(
 )
 
 # To keep the backend active 
-@app.get("/ping")
-async def ping():
-    return {"status": "ok", "message": "CampusFlow is awake"}
+@app.api_route("/ping", methods=["GET", "HEAD"])
+def ping():
+    return {"status": "ok"}
 
 
 @app.exception_handler(MongoConfigurationError)
