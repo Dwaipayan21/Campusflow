@@ -40,6 +40,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# To keep the backend active 
+@app.api_route("/ping", methods=["GET", "HEAD"])
+def ping():
+    return {"status": "ok"}
+
 
 @app.exception_handler(MongoConfigurationError)
 async def mongo_config_exception_handler(request: Request, exc: MongoConfigurationError):
@@ -52,6 +57,7 @@ async def mongo_config_exception_handler(request: Request, exc: MongoConfigurati
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=r"https://frontend-[a-z0-9]+-dwaipayan21s-projects\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
