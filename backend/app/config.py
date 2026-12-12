@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
 
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,https://frontend-git-main-dwaipayan21s-projects.vercel.app"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,https://frontend-psi-plum-63.vercel.app"
     UPLOAD_DIR: str = "uploads"
 
     SEED_DEMO_USERS: bool = True
